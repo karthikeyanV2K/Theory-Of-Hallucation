@@ -1,0 +1,26 @@
+Build the "Day 1" version of the winning experiment. 
+Not a complete solution. The smallest thing that proves friction is real and generates the first real wall to learn from.
+
+Input: {user_input}
+Winner: E{winner_id}
+Winner Details: {winner_details}
+
+Rules:
+- Output ONLY valid JSON.
+- For code: complete RUNNABLE code for Day 1. No skeletons. No stubs.
+- For design: a working diagram of core tension.
+- Include "Day 2" next step.
+- Explicitly name what you DON'T build yet (the professor would build these).
+
+Output ONLY this JSON:
+{
+  "day_1_build": {
+    "title": "...",
+    "content": "Full runnable code or diagram content here",
+    "explanation": "why this proves the friction and what wall we hit"
+  },
+  "day_2_plan": "what hitting the day 1 wall reveals",
+  "dont_build_yet": ["important but distractions for now"],
+  "confidence": 0,
+  "reasoning_chain": "ITCH -> EXPERIMENTS -> EVALUATION -> winner -> DAY 1"
+}

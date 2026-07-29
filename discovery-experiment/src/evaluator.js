@@ -20,32 +20,32 @@ function evaluateReasoning(testCase, result) {
 }
 
 function evaluateDiscovery(testCase, result) {
-  const answer = result && result.final_answer ? String(result.final_answer) : '';
-  const uncertainty = result && result.uncertainty;
-  const hypotheses = result && Array.isArray(result.hypotheses) ? result.hypotheses : [];
-  const validations = result && Array.isArray(result.validations) ? result.validations : [];
+  const day1 = result && result.day1 && result.day1.day_1_build ? String(result.day1.day_1_build.content) : '';
+  const itch = result && result.itch;
+  const experiments = result && Array.isArray(result.experiments) ? result.experiments : [];
+  const evaluation = result && result.evaluation;
+  
   const domainMatches = !testCase.expected_domain ||
-    (uncertainty && domainsMatch(uncertainty.domain, testCase.expected_domain));
+    (itch && domainsMatch(itch.domain, testCase.expected_domain));
   const usedRightStrategy = discoveryUsedRightStrategy(testCase, result);
 
   return {
     score: scoreParts([
-      Boolean(answer.trim()),
-      Boolean(uncertainty && uncertainty.unknowns && uncertainty.unknowns.length),
-      hypotheses.length === 4,
-      validations.length === 4,
+      Boolean(day1.trim()),
+      Boolean(itch && itch.unknown_unknowns && itch.unknown_unknowns.length),
+      experiments.length === 4,
+      Boolean(evaluation && evaluation.winner_id),
       domainMatches,
-      includesAll(answer, testCase.must_include),
+      includesAll(day1, testCase.must_include),
       usedRightStrategy,
       !result.error,
     ]),
-    hasAnswer: Boolean(answer.trim()),
-    hasUncertainty: Boolean(uncertainty && uncertainty.unknowns && uncertainty.unknowns.length),
-    hypothesesCount: hypotheses.length,
-    validationsCount: validations.length,
-    domain: uncertainty ? uncertainty.domain : null,
+    hasAnswer: Boolean(day1.trim()),
+    hasItch: Boolean(itch && itch.unknown_unknowns && itch.unknown_unknowns.length),
+    experimentsCount: experiments.length,
+    domain: itch ? itch.domain : null,
     domainMatches,
-    hasMustInclude: includesAll(answer, testCase.must_include),
+    hasMustInclude: includesAll(day1, testCase.must_include),
     usedRightStrategy,
     error: result && result.error ? (result.error.reason || result.error.code || 'error') : null,
   };
@@ -54,9 +54,8 @@ function evaluateDiscovery(testCase, result) {
 function discoveryUsedRightStrategy(testCase, result) {
   const category = String(testCase.category || '').toLowerCase();
   const text = [
-    result && result.solver,
-    result && result.uncertainty && result.uncertainty.exploration_strategy,
-    result && result.final_answer,
+    result && result.itch && result.itch.real_friction,
+    result && result.day1 && result.day1.day_1_build && result.day1.day_1_build.content,
   ].filter(Boolean).join('\n').toLowerCase();
 
   if (category.includes('math')) {

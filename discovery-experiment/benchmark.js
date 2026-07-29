@@ -46,18 +46,18 @@ function printCase(row) {
   console.log(`${testCase.id} [${testCase.category}]`);
   console.log(testCase.prompt);
   console.log(`Reasoning: ${reasoningEval.score}%${reasoningEval.error ? ` error=${reasoningEval.error}` : ''}`);
-  console.log(`Discovery: ${discoveryEval.score}% domain=${discoveryEval.domain || 'none'} unknowns=${discoveryEval.hasUncertainty ? 'yes' : 'no'} hypotheses=${discoveryEval.hypothesesCount} strategy=${discoveryEval.usedRightStrategy ? 'ok' : 'bad'}`);
+  console.log(`Discovery: ${discoveryEval.score}% domain=${discoveryEval.domain || 'none'} itch=${discoveryEval.hasItch ? 'yes' : 'no'} experiments=${discoveryEval.experimentsCount} strategy=${discoveryEval.usedRightStrategy ? 'ok' : 'bad'}`);
   console.log(`Winner:    ${evaluator.winnerLabel(reasoningEval, discoveryEval)}`);
 
-  if (discovery && discovery.uncertainty) {
-    console.log(`Discovery unknowns: ${discovery.uncertainty.unknowns.join(' | ')}`);
+  if (discovery && discovery.itch) {
+    console.log(`Discovery Friction: ${discovery.itch.real_friction}`);
   }
 
-  const winner = discovery && Array.isArray(discovery.hypotheses)
-    ? discovery.hypotheses.find((h) => h.id === discovery.winner_id)
+  const winner = discovery && Array.isArray(discovery.experiments)
+    ? discovery.experiments.find((e) => e.id === discovery.winner_id)
     : null;
   if (winner) {
-    console.log(`Discovery winner: H${winner.id} ${winner.guess}`);
+    console.log(`Discovery winner: E${winner.id} ${winner.guess}`);
   }
 }
 

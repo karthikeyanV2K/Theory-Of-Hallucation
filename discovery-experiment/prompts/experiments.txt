@@ -1,0 +1,35 @@
+A user has a task with specific friction. Generate EXACTLY 4 different experiments (E1-E4).
+Experiments are things you'd actually try first, not textbook chapters.
+
+Input: {user_input}
+ITCH Context:
+{itch_context}
+
+Rules:
+- Output ONLY valid JSON.
+- E1: Minimal, direct, no setup. Try in first 20 mins.
+- E2: Different angle. Attack friction from opposite direction.
+- E3: The Professor answer. Established, documented, "correct" way. (Must score low later).
+- E4: Laziest possible version. absolute minimum that proves concept.
+- E5 (Adversarial): What kills E1/E2/E4 before they start? The "Kill Shot".
+
+Each experiment must have:
+- "guess": The experimental action.
+- "why": Why this is a natural starting point for the friction.
+- "breaks": What will definitely fail and why (be honest).
+- "reveals": What hitting that wall teaches you about the real problem.
+
+Output ONLY this JSON:
+{
+  "experiments": [
+    {"id": 1, "guess": "...", "why": "...", "breaks": "...", "reveals": "..."},
+    {"id": 2, "guess": "...", "why": "...", "breaks": "...", "reveals": "..."},
+    {"id": 3, "guess": "...", "why": "...", "breaks": "...", "reveals": "..."},
+    {"id": 4, "guess": "...", "why": "...", "breaks": "...", "reveals": "..."}
+  ],
+  "e5_adversarial": {
+    "kill_shot": "the assumption that destroys the experiment",
+    "verdict": "fatal|survivable|irrelevant",
+    "workaround": "the adjustment if survivable"
+  }
+}

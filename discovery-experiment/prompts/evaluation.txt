@@ -1,0 +1,25 @@
+Evaluate the experiments based on whether they solve the REAL FRICTION.
+
+Input: {user_input}
+ITCH Context: {itch_context}
+Experiments: {experiments}
+
+Rules:
+- Output ONLY valid JSON.
+- Score 0-100.
+- E3 (Professor answer) must score BELOW 45.
+- Scoring: 76-100 (direct friction match), 51-75 (mostly), 26-50 (stated task only), 0-25 (wrong problem).
+- Address the E5 adversarial verdict. If fatal, demote winner.
+
+Output ONLY this JSON:
+{
+  "evaluations": [
+    {"id": 1, "score": 0, "friction_match": "...", "survivable": "yes/no"},
+    {"id": 2, "score": 0, "friction_match": "...", "survivable": "yes/no"},
+    {"id": 3, "score": 0, "mismatch": "...", "valid": false},
+    {"id": 4, "score": 0, "friction_match": "...", "survivable": "yes/no"}
+  ],
+  "winner_id": 1,
+  "reason": "one honest sentence on why this starts the right conversation",
+  "adjusted_score": 0
+}

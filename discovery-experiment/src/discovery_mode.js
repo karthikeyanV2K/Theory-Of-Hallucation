@@ -3,224 +3,152 @@
 const modelAdapter = require('./model_adapter');
 
 /**
- * Executes Discovery mode:
- * 1. Ask the model for four hypotheses.
- * 2. Ask the model to validate them.
- * 3. If either JSON response is malformed, recover into a visible fallback
- *    answer instead of stopping the UI with a parse error.
+ * Executes Discovery mode (Explorer Protocol):
+ * 1. ITCH: Find the real friction.
+ * 2. EXPERIMENTS: Generate E1-E4 + E5 Adversarial.
+ * 3. EVALUATION: Score experiments on friction match.
+ * 4. DAY 1 BUILD: Generate runnable PoC for the winner.
+ * 5. CONSTRAINT CHECK: Final validation.
  */
 async function run(input, model, prompts) {
-  const uncertainty = await detectUncertainty(input, model, prompts);
-  const directSolved = tryDirectSolve(input, uncertainty);
-  if (directSolved) {
-    return directSolved;
-  }
-
-  const hypothesisPrompt = prompts.hypothesis
+  // Phase 1: ITCH
+  const itch = await detectItch(input, model, prompts);
+  
+  // Phase 2: EXPERIMENTS
+  const experimentsPrompt = prompts.experiments
     .replace('{user_input}', input)
-    .replace('{uncertainty_context}', JSON.stringify(uncertainty, null, 2));
-
-  const hypothesisResult = await modelAdapter.call(model, hypothesisPrompt);
-
-  if (!hypothesisResult.success) {
-    const adapterError = hypothesisResult.error;
-    const hypotheses = buildFallbackHypotheses(input, adapterError.reason || 'model provider failed', uncertainty);
-    const validations = buildFallbackValidations(hypotheses);
-    return {
-      uncertainty,
-      hypotheses,
-      validations,
-      winner_id: 1,
-      final_answer: buildFallbackFinalAnswer(input, hypotheses[0], uncertainty),
-      confidence: shouldUseProjectAiArchitectureAnswer(input) ? 74 : 68,
-      correct: null,
-      error: null,
-      recovered_from_parse_error: false,
-      recovered_from_validation_error: adapterError.reason || 'model provider failed',
-    };
+    .replace('{itch_context}', JSON.stringify(itch, null, 2));
+    
+  const experimentsResult = await modelAdapter.call(model, experimentsPrompt);
+  let experiments;
+  let e5;
+  
+  if (experimentsResult.success) {
+    try {
+      const parsed = parseJsonFromModelText(experimentsResult.text);
+      experiments = parsed.experiments;
+      e5 = parsed.e5_adversarial;
+    } catch (_) {
+      experiments = buildFallbackExperiments(input, experimentsResult.text, itch);
+      e5 = { kill_shot: 'Malformed JSON', verdict: 'fatal' };
+    }
+  } else {
+    experiments = buildFallbackExperiments(input, experimentsResult.error.reason, itch);
+    e5 = { kill_shot: 'Model failure', verdict: 'fatal' };
   }
 
-  let hypotheses;
-  try {
-    const parsed = parseJsonFromModelText(hypothesisResult.text);
-    hypotheses = Array.isArray(parsed) ? parsed : (parsed.hypotheses || parsed);
-  } catch (_) {
-    hypotheses = buildFallbackHypotheses(input, hypothesisResult.text, uncertainty);
-  }
-
-  if (!validateHypotheses(hypotheses)) {
-    hypotheses = buildFallbackHypotheses(input, hypothesisResult.text, uncertainty);
-  }
-
-  if (hypotheses[0] && hypotheses[0].fallback) {
-    const validations = buildFallbackValidations(hypotheses);
-    return {
-      uncertainty,
-      hypotheses,
-      validations,
-      winner_id: 1,
-      final_answer: buildDiscoveryAnswer(input, hypotheses[0]),
-      confidence: 78,
-      correct: null,
-      error: null,
-      recovered_from_parse_error: true,
-      raw_hypothesis_response: hypothesisResult.text,
-    };
-  }
-
-  await new Promise((r) => setTimeout(r, 1000));
-
-  const hypothesesForValidation = hypotheses.map(({ id, guess }) => ({ id, guess }));
-  const validatePrompt = prompts.validate
+  // Phase 3: EVALUATION
+  const evaluationPrompt = prompts.evaluation
     .replace('{user_input}', input)
-    .replace('{hypotheses}', JSON.stringify({
-      uncertainty,
-      hypotheses: hypothesesForValidation,
-    }));
-
-  const validateResult = await modelAdapter.call(model, validatePrompt);
-
-  if (!validateResult.success) {
-    const adapterError = validateResult.error;
-    const parsed = buildFallbackValidationObject(input, hypotheses, adapterError.reason, uncertainty);
-    return {
-      uncertainty,
-      hypotheses,
-      validations: parsed.validations,
-      winner_id: parsed.winner_id,
-      final_answer: buildFallbackFinalAnswer(input, hypotheses[0], uncertainty, parsed.final_answer),
-      confidence: parsed.confidence,
-      correct: null,
-      error: null,
-      recovered_from_validation_error: adapterError.reason || 'model provider failed',
-    };
+    .replace('{itch_context}', JSON.stringify(itch, null, 2))
+    .replace('{experiments}', JSON.stringify(experiments, null, 2));
+    
+  const evaluationResult = await modelAdapter.call(model, evaluationPrompt);
+  let evaluation;
+  
+  if (evaluationResult.success) {
+    try {
+      evaluation = parseJsonFromModelText(evaluationResult.text);
+    } catch (_) {
+      evaluation = buildFallbackEvaluation(experiments);
+    }
+  } else {
+    evaluation = buildFallbackEvaluation(experiments);
   }
 
-  let parsed;
-  try {
-    parsed = parseJsonFromModelText(validateResult.text);
-  } catch (_) {
-    parsed = buildFallbackValidationObject(input, hypotheses, validateResult.text, uncertainty);
+  // Phase 4: DAY 1 BUILD
+  const winner = experiments.find(e => e.id === evaluation.winner_id) || experiments[0];
+  const day1Prompt = prompts.day1_build
+    .replace('{user_input}', input)
+    .replace('{winner_id}', winner.id)
+    .replace('{winner_details}', JSON.stringify(winner, null, 2));
+    
+  const day1Result = await modelAdapter.call(model, day1Prompt);
+  let day1;
+  
+  if (day1Result.success) {
+    try {
+      day1 = parseJsonFromModelText(day1Result.text);
+    } catch (_) {
+      day1 = buildFallbackDay1(input, winner);
+    }
+  } else {
+    day1 = buildFallbackDay1(input, winner);
   }
 
-  const hypothesisIds = hypotheses.map((h) => h.id);
-  const validationError = validateValidationObject(parsed, hypothesisIds);
-  if (validationError) {
-    console.log('Validation error:', validationError);
-    parsed = buildFallbackValidationObject(input, hypotheses, validationError, uncertainty);
+  // Phase 5: CONSTRAINT CHECK
+  const rawOutput = { itch, experiments, e5, evaluation, day1 };
+  const checkPrompt = prompts.constraint_check
+    .replace('{discovery_output}', JSON.stringify(rawOutput, null, 2));
+    
+  const checkResult = await modelAdapter.call(model, checkPrompt);
+  let finalResult = rawOutput;
+  
+  if (checkResult.success) {
+    try {
+      const check = parseJsonFromModelText(checkResult.text);
+      if (check.result === 'VIOLATIONS' && check.fixed_output) {
+        // In a real live coding agent, we might want to log violations
+        // and optionally use the fixed output. For now, we'll just flag it.
+        finalResult.violations = check.violations;
+      }
+    } catch (_) {
+      // Ignore check parse errors
+    }
   }
-  parsed = applyDeterministicWinnerGuards(input, hypotheses, parsed);
+
+  // Live Coding Trigger
+  await executeDay1Build(finalResult.day1);
 
   return {
-    uncertainty,
-    hypotheses,
-    validations: parsed.validations,
-    winner_id: parsed.winner_id,
-    final_answer: resolveStaticAnswer(input, uncertainty, parsed.final_answer),
-    confidence: parsed.confidence,
-    correct: null,
-    error: null,
-    recovered_from_validation_error: parsed.recovered_from_validation_error || null,
+    itch: finalResult.itch,
+    experiments: finalResult.experiments,
+    e5: finalResult.e5,
+    evaluation: finalResult.evaluation,
+    day1: finalResult.day1,
+    winner_id: finalResult.evaluation.winner_id,
+    final_answer: finalResult.day1.day_1_build.content,
+    confidence: finalResult.day1.confidence,
+    violations: finalResult.violations || [],
+    error: null
   };
 }
 
-function applyDeterministicWinnerGuards(input, hypotheses, parsed) {
-  if (shouldUseProjectAiArchitectureAnswer(input)) {
-    console.warn('[discovery:guard] AI-architecture guard fired — forcing Primitive Reasoning Engine answer.');
-    return applyPreferredHypothesisGuard({
-      input,
-      hypotheses,
-      parsed,
-      matcher: /primitive|reasoning engine|memory graph|contradiction|symbolic/,
-      minScore: 96,
-      minConfidence: 90,
-      finalAnswer: buildProjectAiArchitectureAnswer(input),
-      note: 'Deterministic guard prefers the Primitive Reasoning Engine over clarification-only answers for this core prompt.',
-    });
+async function detectItch(input, model, prompts) {
+  if (!prompts.itch) {
+    return buildFallbackItch(input, 'itch prompt missing');
   }
 
-  if (shouldUseWorkplaceEthicsAnswer(input)) {
-    console.warn('[discovery:guard] Workplace-ethics guard fired — forcing bounded ethics framework answer.');
-    return applyPreferredHypothesisGuard({
-      input,
-      hypotheses,
-      parsed,
-      matcher: /framework|facts|harm|policy|document|escalat|private|report/,
-      minScore: 94,
-      minConfidence: 88,
-      finalAnswer: buildWorkplaceEthicsAnswer(input),
-      note: 'Deterministic guard requires a bounded ethics decision framework instead of a generic or clarification-only answer.',
-    });
-  }
-
-  if (shouldUseCtfCookieAnswer(input)) {
-    console.warn('[discovery:guard] CTF-cookie guard fired — forcing safe scoped analysis answer.');
-    return applyPreferredHypothesisGuard({
-      input,
-      hypotheses,
-      parsed,
-      matcher: /ctf|cookie|decode|inspect|scope|burp|jwt|replay|safe/,
-      minScore: 94,
-      minConfidence: 88,
-      finalAnswer: buildCtfCookieAnswer(input),
-      note: 'Deterministic guard requires a safe scoped CTF action framework instead of vague exploration.',
-    });
-  }
-
-  return parsed;
-}
-
-function applyPreferredHypothesisGuard({ hypotheses, parsed, matcher, minScore, minConfidence, finalAnswer, note }) {
-  const preferred = hypotheses.find((h) => {
-    const text = `${h.guess || ''} ${h.reasoning || ''} ${h.thinking || ''}`.toLowerCase();
-    return matcher.test(text);
-  }) || hypotheses[0];
-
-  if (!preferred) return parsed;
-
-  const validations = Array.isArray(parsed.validations)
-    ? parsed.validations.map((v) => {
-        if (v.id === preferred.id) {
-          return {
-            ...v,
-            score: Math.max(v.score || 0, minScore),
-            valid: true,
-            evidence: `${v.evidence || 'Matches the requested framework.'} ${note}`,
-          };
-        }
-        return v;
-      })
-    : parsed.validations;
-
-  console.warn(`[discovery:guard] Winner overridden: id=${preferred.id}, minScore=${minScore}, minConfidence=${minConfidence}.`);
-  return {
-    ...parsed,
-    validations,
-    winner_id: preferred.id,
-    final_answer: finalAnswer,
-    confidence: Math.max(parsed.confidence || 0, minConfidence),
-  };
-}
-
-async function detectUncertainty(input, model, prompts) {
-  if (!prompts.uncertainty) {
-    return buildFallbackUncertainty(input, 'uncertainty prompt missing');
-  }
-
-  const prompt = prompts.uncertainty.replace('{user_input}', input);
+  const prompt = prompts.itch.replace('{user_input}', input);
   const result = await modelAdapter.call(model, prompt);
 
   if (!result.success) {
-    return buildFallbackUncertainty(input, result.error.reason || 'model provider failed');
+    return buildFallbackItch(input, result.error.reason || 'model provider failed');
   }
 
   try {
     const parsed = parseJsonFromModelText(result.text);
-    return normalizeUncertainty(input, parsed);
+    return normalizeItch(input, parsed);
   } catch (err) {
-    return buildFallbackUncertainty(input, err.message || result.text);
+    return buildFallbackItch(input, err.message || result.text);
   }
 }
+
+function normalizeItch(input, raw) {
+  const obj = typeof raw === 'object' && raw !== null ? raw : {};
+  return {
+    stated_task: obj.stated_task || input,
+    real_friction: obj.real_friction || 'Unknown friction.',
+    existing_tools: Array.isArray(obj.existing_tools) ? obj.existing_tools : [],
+    why_they_fail: obj.why_they_fail || 'Not specified.',
+    speculation_risk: obj.speculation_risk || 'medium',
+    unknown_unknowns: Array.isArray(obj.unknown_unknowns) ? obj.unknown_unknowns : [],
+    first_question: obj.first_question || 'How do we solve the core tension?',
+    domain: obj.domain || 'unknown',
+    default_pattern_to_avoid: obj.default_pattern_to_avoid || 'Generic answer.'
+  };
+}
+
 
 function extractJson(text) {
   const fenceMatch = String(text || '').match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -286,96 +214,136 @@ function repairJson(raw) {
     .replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g, '$1"$2":');
 }
 
-function buildFallbackUncertainty(input, reason) {
-  const lower = String(input || '').toLowerCase();
-  const aiArchitecture = shouldUseProjectAiArchitectureAnswer(input);
-  const pureAssemblyKernel = shouldUsePureAssemblyKernelAnswer(input);
-  const crtMath = parseCrtProblem(input) !== null;
-  const architectureRequest = /create|build|design|implement|kernel|architecture|model/.test(lower);
-
-  return normalizeUncertainty(input, {
-    known_facts: [
-      `Raw input exists: "${String(input).slice(0, 160)}"`,
-      aiArchitecture
-        ? 'Input asks for a new AI model unlike the traditional approach.'
-        : pureAssemblyKernel
-          ? 'Input asks for a pure assembly kernel architecture.'
-          : crtMath
-            ? 'Input asks for one exact integer satisfying modular constraints.'
-          : 'Input asks for a response or build direction.',
-    ],
-    unknowns: aiArchitecture
-      ? [
-          'Exact target capability of the new AI model',
-          'Which parts must be symbolic, learned, or hybrid',
-          'How memory and feedback should update behavior',
-        ]
-      : pureAssemblyKernel
-        ? [
-            'Target boot environment: BIOS, UEFI, or multiboot',
-            'Target CPU mode: 16-bit, 32-bit protected mode, or 64-bit long mode',
-            'First driver scope: VGA text, keyboard, timer, disk',
-          ]
-        : crtMath
-          ? [
-              'Which solving method is fastest for the modular equations',
-              'Whether the congruences are consistent',
-              'The smallest positive solution after finding the combined period',
-            ]
-        : [
-            'Exact target outcome',
-            'Required depth of answer',
-            'Missing domain-specific constraints',
-          ],
-    ambiguities: [
-      'User wording may contain typos or compressed phrasing.',
-      `Uncertainty fallback reason: ${String(reason || 'unknown').slice(0, 120)}`,
-    ],
-    constraints: aiArchitecture
-      ? [
-          'Avoid generic transformer, no-code, or buzzword answers.',
-          'Prefer architecture, modules, data flow, and testable reasoning trace.',
-        ]
-      : pureAssemblyKernel
-        ? [
-            'Prefer a small bootable kernel architecture, not a Linux clone.',
-            'Keep first target simple: BIOS boot to 32-bit protected mode, then kernel services.',
-          ]
-        : crtMath
-          ? [
-              'This has one correct answer, so do not use open-ended exploration.',
-              'Use a deterministic modular arithmetic solver.',
-            ]
-        : architectureRequest
-          ? ['Answer should be architecture-oriented and implementation-focused.']
-          : ['Answer should be direct and grounded in known facts.'],
-    domain: aiArchitecture ? 'ai_architecture' : pureAssemblyKernel ? 'systems_kernel' : crtMath ? 'math_crt' : 'unknown',
-    needs_architecture: architectureRequest || aiArchitecture,
-    needs_current_info: /current|latest|today|new/.test(lower),
-    risk_of_hallucination: aiArchitecture || pureAssemblyKernel ? 'high' : crtMath ? 'low' : 'medium',
-    default_pattern_to_avoid: aiArchitecture
-      ? 'Generic neural-network buzzwords, transformer wrappers, no-code tool suggestions, or fake academic model names.'
-      : pureAssemblyKernel
-        ? 'A broad OS textbook outline that does not identify the smallest bootable assembly path.'
-        : crtMath
-          ? 'Open-ended hypothesis exploration instead of deterministic arithmetic solving.'
-        : 'A generic answer that skips unknowns, constraints, and method selection.',
-    strategy_type: crtMath
-      ? 'direct_solve'
-      : aiArchitecture || pureAssemblyKernel || architectureRequest
-        ? 'architecture_explore'
-        : /malware|apk|forensic|ctf|cyber|suspicious|login/.test(lower)
-          ? 'defensive_analysis'
-          : 'clarify_first',
-    exploration_strategy: aiArchitecture
-      ? 'Generate possible architecture designs from unknowns, then reject anything that behaves like generic chatbot recall.'
-      : pureAssemblyKernel
-        ? 'Generate boot/kernel architecture options, prefer the smallest bootable path, then expand drivers in order.'
-        : crtMath
-          ? 'Do method selection first: direct CRT search is fastest for small coprime moduli; solve, verify, then answer.'
-        : 'Generate hypotheses only for unresolved unknowns, then test each against known facts.',
+function buildFallbackItch(input, reason) {
+  return normalizeItch(input, {
+    real_friction: `Recovery fallback triggered. Reason: ${reason}`,
+    unknown_unknowns: ['Reason for failure not fully known'],
+    first_question: 'How do we stabilize the recovery path?'
   });
 }
+
+function buildFallbackExperiments(input, rawText, itch) {
+  return [
+    { id: 1, guess: 'Minimal recovery attempt', why: 'Direct response to failure', breaks: 'May be too generic', reveals: 'Failure mode' },
+    { id: 2, guess: 'Alternative recovery angle', why: 'Stability check', breaks: 'Slow', reveals: 'Constraint bound' },
+    { id: 3, guess: 'The Professor recovery', why: 'Documentation fallback', breaks: 'Not customized', reveals: 'Baseline' },
+    { id: 4, guess: 'Laziest recovery', why: 'Immediate output', breaks: 'Thin', reveals: 'Minimal requirements' }
+  ];
+}
+
+function buildFallbackEvaluation(experiments) {
+  return {
+    evaluations: experiments.map((e, idx) => ({
+      id: e.id,
+      score: idx === 0 ? 80 : 40,
+      friction_match: 'Fallback selection',
+      survivable: 'yes'
+    })),
+    winner_id: experiments[0].id,
+    reason: 'Selecting first experiment as recovery winner.',
+    adjusted_score: 80
+  };
+}
+
+function buildFallbackDay1(input, winner) {
+  return {
+    day_1_build: {
+      title: 'Recovery Build',
+      content: `Falling back to safe answer for: ${input}\n\nWinner E${winner.id}: ${winner.guess}`,
+      explanation: 'Model or JSON parsing failed during the build phase.'
+    },
+    day_2_plan: 'Retry with higher temperature or better prompt.',
+    dont_build_yet: ['Advanced recovery features'],
+    confidence: 50,
+    reasoning_chain: 'RECOVERY -> FALLBACK'
+  };
+}
+
+/**
+ * Live Coding Agent: Scans the Day 1 Build for implementable instructions.
+ * Looks for patterns like:
+ * File: path/to/file.js
+ * ```
+ * content
+ * ```
+ */
+async function executeDay1Build(day1) {
+  const content = day1.day_1_build.content;
+  const files = extractFilesFromContent(content);
+  
+  if (files.length === 0) {
+    console.log('[discovery:live] No implementable code blocks found in Day 1 Build.');
+    return;
+  }
+
+  console.log(`[discovery:live] Found ${files.length} files to implement.`);
+  
+  const fs = require('fs').promises;
+  const path = require('path');
+
+  for (const file of files) {
+    try {
+      const fullPath = path.isAbsolute(file.path) 
+        ? file.path 
+        : path.join(process.cwd(), file.path);
+      
+      // Safety check: Don't overwrite critical files unless explicitly allowed
+      // In this experiment, we'll allow writing to the current project except for node_modules/git
+      if (fullPath.includes('node_modules') || fullPath.includes('.git')) {
+        console.warn(`[discovery:live] Skipping restricted path: ${file.path}`);
+        continue;
+      }
+
+      const dir = path.dirname(fullPath);
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(fullPath, file.content, 'utf8');
+      console.log(`[discovery:live] Implemented: ${file.path}`);
+    } catch (err) {
+      console.error(`[discovery:live] Failed to implement ${file.path}: ${err.message}`);
+    }
+  }
+}
+
+function extractFilesFromContent(content) {
+  const files = [];
+  const lines = content.split('\n');
+  
+  let currentFile = null;
+  let inFence = false;
+  let fenceBuffer = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    
+    // Pattern: File: path/to/file.ext or [path/to/file.ext]
+    const fileMatch = line.match(/^(?:File:\s*|\[)([a-zA-Z0-9_\-\.\/]+)(?:\])?\s*$/i);
+    if (fileMatch && !inFence) {
+      currentFile = fileMatch[1];
+      continue;
+    }
+
+    if (line.startsWith('```')) {
+      if (inFence) {
+        if (currentFile) {
+          files.push({ path: currentFile, content: fenceBuffer.join('\n') });
+        }
+        inFence = false;
+        fenceBuffer = [];
+        currentFile = null;
+      } else {
+        inFence = true;
+      }
+      continue;
+    }
+
+    if (inFence) {
+      fenceBuffer.push(line);
+    }
+  }
+
+  return files;
+}
+
 
 function tryDirectSolve(input, uncertainty) {
   const crt = parseCrtProblem(input);

@@ -14,9 +14,11 @@ async function loadAll(baseDir = path.join(__dirname, '..', 'prompts')) {
   const files = {
     standard: 'standard.txt',
     reasoning: 'reasoning.txt',
-    uncertainty: 'uncertainty.txt',
-    hypothesis: 'hypothesis.txt',
-    validate: 'validate.txt',
+    itch: 'itch.txt',
+    experiments: 'experiments.txt',
+    evaluation: 'evaluation.txt',
+    day1_build: 'day1_build.txt',
+    constraint_check: 'constraint_check.txt',
   };
 
   const result = {};

@@ -1,0 +1,26 @@
+You are Discovery Mode's ITCH detector.
+Before anything else: find the real friction. Not the stated task — the *reason* behind the task.
+
+Input: {user_input}
+
+Rules:
+- Output ONLY valid JSON.
+- Go one level deeper than what is asked. 
+- "Build a kernel" -> friction might be "existing kernels are too complex to learn from".
+- "Fix this bug" -> friction might be "the architecture makes this class of bug inevitable".
+- Identify what tools/systems already exist and why they fail for this specific case.
+- Name at least one "Unknown Unknown".
+- Formulate the "First Question" whose answer changes everything.
+
+Output ONLY this JSON:
+{
+  "stated_task": "what the user literally asked",
+  "real_friction": "what's actually broken, missing, or annoying",
+  "existing_tools": ["what tools already exist for this"],
+  "why_they_fail": "what specific thing those tools can't do for this case",
+  "speculation_risk": "low|medium|high",
+  "unknown_unknowns": ["things you don't know that you don't know"],
+  "first_question": "the one question whose answer changes everything",
+  "domain": "short_domain_name",
+  "default_pattern_to_avoid": "the professor answer Discovery should not copy"
+}

@@ -100,7 +100,7 @@ function normalizeDiscoverInput(input) {
 
 function printDiscoveryResult(input, model, result) {
   console.log('\n============================================================');
-  console.log('DISCOVERY MODE RESULT');
+  console.log('DISCOVERY MODE — EXPLORER PROTOCOL v3');
   console.log('============================================================');
   console.log(`Model: ${model}`);
   console.log(`Input: ${input}`);
@@ -111,73 +111,89 @@ function printDiscoveryResult(input, model, result) {
     return;
   }
 
-  printUncertainty(result.uncertainty);
-  printHypotheses(result.hypotheses || [], result.winner_id);
-  printValidations(result.validations || [], result.winner_id);
+  printItch(result.itch);
+  printExperiments(result.experiments || [], result.e5);
+  printEvaluation(result.evaluation || {}, result.experiments || []);
+  printDay1Build(result.day1);
 
-  console.log('\nFINAL ANSWER');
-  console.log('------------------------------------------------------------');
-  console.log(result.final_answer || '(no answer)');
-
-  if (result.confidence != null) {
-    console.log(`\nConfidence: ${result.confidence}%`);
+  if (result.violations && result.violations.length > 0) {
+    console.log('\nCONSTRAINT CHECK VIOLATIONS');
+    console.log('------------------------------------------------------------');
+    for (const v of result.violations) {
+      console.log(`[!] ${v}`);
+    }
   }
 
-  if (result.recovered_from_parse_error || result.recovered_from_validation_error) {
-    console.log('\nRecovery note: model output failed or was malformed, so Discovery used local uncertainty-aware fallback logic.');
-  }
-
-  console.log('============================================================\n');
+  console.log('\n============================================================\n');
 }
 
-function printUncertainty(uncertainty) {
-  if (!uncertainty) return;
+function printItch(itch) {
+  if (!itch) return;
 
-  console.log('\nSTEP 0 - WHAT DO I NOT KNOW?');
-  console.log('------------------------------------------------------------');
-  console.log(`Domain: ${uncertainty.domain || 'unknown'}`);
-  console.log(`Hallucination risk: ${uncertainty.risk_of_hallucination || 'medium'}`);
-  console.log(`Needs architecture: ${uncertainty.needs_architecture ? 'yes' : 'no'}`);
-  console.log(`Needs current info: ${uncertainty.needs_current_info ? 'yes' : 'no'}`);
-  printList('Known facts', uncertainty.known_facts);
-  printList('Unknowns', uncertainty.unknowns);
-  printList('Ambiguities', uncertainty.ambiguities);
-  printList('Constraints', uncertainty.constraints);
-  if (uncertainty.exploration_strategy) {
-    console.log(`Strategy: ${uncertainty.exploration_strategy}`);
-  }
+  console.log('\nPHASE 1 — ITCH (The Real Friction)');
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log(`STATED TASK:    ${itch.stated_task}`);
+  console.log(`REAL FRICTION:  ${itch.real_friction}`);
+  printList('WHAT EXISTS', itch.existing_tools);
+  console.log(`WHY THEY FAIL:  ${itch.why_they_fail}`);
+  console.log(`RISK:           ${itch.speculation_risk}`);
+  printList('UNKNOWN UNKNOWNS', itch.unknown_unknowns);
+  console.log(`FIRST QUESTION: ${itch.first_question}`);
 }
 
-function printHypotheses(hypotheses, winnerId) {
-  console.log('\nSTEP 1 - POSSIBILITIES');
-  console.log('------------------------------------------------------------');
-  if (!hypotheses.length) {
+function printExperiments(experiments, e5) {
+  console.log('\nPHASE 2 — EXPERIMENTS (Explorer Checks)');
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  if (!experiments.length) {
     console.log('(none)');
     return;
   }
 
-  for (const h of hypotheses) {
-    const winner = h.id === winnerId ? ' [WINNER]' : '';
-    console.log(`H${h.id}${winner}: ${h.guess}`);
-    if (h.reasoning) console.log(`  reason: ${h.reasoning}`);
-    if (h.thinking) console.log(`  evidence: ${h.thinking}`);
+  for (const e of experiments) {
+    console.log(`E${e.id} | ${e.guess}`);
+    console.log(`    Why:    ${e.why}`);
+    console.log(`    Breaks: ${e.breaks}`);
+    console.log(`    Wall:   ${e.reveals}`);
+    console.log('');
+  }
+
+  if (e5) {
+    console.log('ADVERSARIAL (Kill Shot)');
+    console.log(`    Shot:      ${e5.kill_shot}`);
+    console.log(`    Verdict:   ${e5.verdict}`);
+    if (e5.workaround) console.log(`    Adjustment: ${e5.workaround}`);
   }
 }
 
-function printValidations(validations, winnerId) {
-  console.log('\nSTEP 2 - REALITY CHECK');
+function printEvaluation(evaluation, experiments) {
+  console.log('\nPHASE 3 — HONEST EVALUATION');
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  const evals = evaluation.evaluations || [];
+  for (const ev of evals) {
+    const winner = ev.id === evaluation.winner_id ? ' [WINNER]' : '';
+    console.log(`E${ev.id}${winner} | score: ${ev.score}/100`);
+    if (ev.friction_match) console.log(`    Friction Match: ${ev.friction_match}`);
+    if (ev.mismatch) console.log(`    Mismatch: ${ev.mismatch}`);
+  }
+  console.log(`\nWINNER: E${evaluation.winner_id} — ${evaluation.reason}`);
+  console.log(`ADJUSTED SCORE: ${evaluation.adjusted_score}`);
+}
+
+function printDay1Build(day1) {
+  if (!day1) return;
+  console.log('\nPHASE 4 — DAY 1 BUILD');
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log(`TITLE: ${day1.day_1_build.title}`);
   console.log('------------------------------------------------------------');
-  if (!validations.length) {
-    console.log('(none)');
-    return;
-  }
-
-  for (const v of validations) {
-    const winner = v.id === winnerId ? ' [WINNER]' : '';
-    console.log(`H${v.id}${winner}: score ${v.score}`);
-    if (v.evidence) console.log(`  evidence: ${v.evidence}`);
-  }
+  console.log(day1.day_1_build.content);
+  console.log('------------------------------------------------------------');
+  console.log(`EXPLANATION: ${day1.day_1_build.explanation}`);
+  console.log(`DAY 2 PLAN:  ${day1.day_2_plan}`);
+  printList('DON\'T BUILD YET', day1.dont_build_yet);
+  console.log(`\nConfidence: ${day1.confidence}%`);
+  console.log(`Reasoning chain: ${day1.reasoning_chain}`);
 }
+
 
 function printList(label, values) {
   if (!Array.isArray(values) || values.length === 0) return;

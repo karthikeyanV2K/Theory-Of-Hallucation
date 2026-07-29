@@ -1,0 +1,18 @@
+Perform a final CONSTRAINT CHECK on the Discovery output.
+
+Output to check: {discovery_output}
+
+Check against these rules:
+- REAL FRICTION is different from STATED TASK?
+- E1/E2/E4 feel like experiments, not textbook chapters?
+- E3 is the professor answer and scores below 45?
+- E5 adversarial verdict is addressed?
+- DAY 1 BUILD is runnable/concrete, not a plan?
+- WHAT YOU DON'T BUILD YET is named?
+
+Output ONLY this JSON:
+{
+  "result": "CLEAN|VIOLATIONS",
+  "violations": ["list of violations if any"],
+  "fixed_output": "The final polished output if violations were found, otherwise null"
+}
